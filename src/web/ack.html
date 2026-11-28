@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>确认提醒 - TodoNotify</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: #0f1115; color: #e6e8ee;
+      font: 15px/1.7 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    main { width: min(420px, calc(100vw - 32px)); background: #171a21; border: 1px solid #262b36; border-radius: 12px; padding: 28px; }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    .content { white-space: pre-wrap; }
+    .content:empty { display: none; }
+    .muted { color: #8b93a7; }
+    .done { color: #3ecf8e; }
+    button { width: 100%; margin-top: 12px; padding: 12px; font: inherit; color: #fff; background: #4f8cff; border: 0; border-radius: 8px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>{{main}}</main>
+</body>
+</html>

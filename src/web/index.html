@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TodoNotify</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <section id="login" class="login" hidden>
+    <form class="card">
+      <h1>TodoNotify</h1>
+      <input type="password" name="key" placeholder="密钥" autocomplete="current-password" required>
+      <button class="primary">登录</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header>
+      <strong>TodoNotify</strong>
+      <nav>
+        <a href="#tasks">任务</a>
+        <a href="#channels">渠道</a>
+        <a href="#reminders">记录</a>
+        <a href="#calendar">节假日</a>
+        <a href="#users" hidden>密钥</a>
+      </nav>
+      <span id="me" class="muted"></span>
+      <button id="logout" class="ghost">退出</button>
+    </header>
+    <main id="view"></main>
+  </div>
+
+  <dialog id="editor"></dialog>
+  <div id="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>

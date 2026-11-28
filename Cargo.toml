@@ -1,0 +1,27 @@
+[package]
+name = "todo-notify"
+version = "0.1.0"
+edition = "2024"
+description = "定时提醒：周期、日程、每月、每年、每周、每天规则，按工作日 / 节假日筛选，多渠道通知，未确认按间隔重发"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sea-orm = { version = "1.1", default-features = false, features = ["macros", "with-json", "sqlx-sqlite", "runtime-tokio"] }
+# rustls 走 ring 与内置根证书：不依赖系统证书库，编译也不需要 cmake / nasm。
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "socks"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+# 时区数据编进二进制：容器里没有 tzdata 也能按 TZ 算本地时间。
+chrono-tz = "0.10"
+futures-util = "0.3"
+hmac = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+strip = true
