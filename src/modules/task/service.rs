@@ -3,6 +3,7 @@
 use crate::core::{
     error::{ApiResult, AppError},
     state::AppState,
+    time,
     util::now,
 };
 use crate::modules::{calendar::Calendar, channel, reminder};
@@ -37,10 +38,11 @@ pub async fn save(st: &AppState, user_id: &str, id: Option<&str>, mut req: TaskR
 }
 
 /// 按填写中的规则算出往后几次提醒，编辑时预览用。
-pub fn preview(st: &AppState, schedule: Schedule) -> ApiResult<Vec<i64>> {
+pub fn preview(st: &AppState, schedule: Schedule) -> ApiResult<Vec<String>> {
     let s = schedule.normalize().map_err(AppError::BadRequest)?;
     let cal = st.calendar();
-    Ok(std::iter::successors(s.next_after(now(), &cal), |t| s.next_after(*t, &cal)).take(PREVIEW).collect())
+    let next = std::iter::successors(s.next_after(now(), &cal), |t| s.next_after(*t, &cal));
+    Ok(next.take(PREVIEW).map(time::format).collect())
 }
 
 async fn validate(st: &AppState, user_id: &str, mut c: TaskConfig) -> ApiResult<TaskConfig> {

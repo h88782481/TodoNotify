@@ -49,7 +49,6 @@ pub fn routes(st: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(st.clone(), auth::require_user))
         // 加在鉴权层之后，不受它管。
         .route("/login", post(auth::login))
-        .route("/token", post(auth::token))
         .route("/logout", post(auth::logout));
 
     Router::new()

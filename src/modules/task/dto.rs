@@ -40,6 +40,8 @@ pub struct Task {
     pub config: TaskConfig,
     pub enabled: bool,
     /// 下一次提醒；停用或往后再没有提醒时为空。
+    #[serde(with = "crate::core::time::option")]
     pub next_at: Option<i64>,
+    #[serde(with = "crate::core::time")]
     pub created_at: i64,
 }

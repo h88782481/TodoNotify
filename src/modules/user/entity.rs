@@ -13,6 +13,7 @@ pub struct Model {
     /// 登录用的密钥。
     #[sea_orm(unique)]
     pub key: String,
+    #[serde(with = "crate::core::time")]
     pub created_at: i64,
 }
 

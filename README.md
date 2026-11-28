@@ -60,11 +60,8 @@ docker run -d --name todo-notify \
 ```nginx
 location /todo/ {
     proxy_pass http://127.0.0.1:8080/;
-    proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
-
-`X-Forwarded-Proto` 让程序知道外面用的是 HTTPS，网页的登录 Cookie 会加上 `Secure`，只经加密连接发送。
 
 ## 使用
 
@@ -123,12 +120,13 @@ docker build -t todo-notify \
 
 ## 接口
 
-网页面板和小程序用的是同一套接口，都在 `/api` 下。两边的登录共用一套令牌，只是带令牌的方式不同：
+网页面板和小程序用的是同一套接口，都在 `/api` 下：
 
-- **网页**：`POST /api/login`，请求体 `{"key": "密钥"}`。令牌放进 HttpOnly Cookie，浏览器自动带上，页面脚本读不到。
-- **小程序等客户端**：`POST /api/token`，请求体同上，返回 `{"token": "…"}`。之后每个请求在请求头里带 `Authorization: Bearer <令牌>`，小程序用 `wx.setStorageSync` 存令牌。
-- **令牌规则**：两种登录在密钥不对时都等一秒才回，防止爆破。令牌 30 天没用就作废，`POST /api/logout` 立即作废；删了密钥或改了 `ADMIN_KEY`，对应的令牌也作废。
-- **服务端信息**：`GET /api/meta` 返回时区 `tz`、对外地址 `public_url` 和各渠道的表单 `channels`，客户端照着显示时间、渲染渠道表单。
+- **登录**：`POST /api/login`，请求体 `{"key": "密钥"}`，返回 `{"token": "…"}`。密钥不对时等一秒才回，防止爆破。
+- **鉴权**：之后的每个请求都在请求头里带 `Authorization: Bearer <令牌>`。网页把令牌存在浏览器本地，小程序用 `wx.setStorageSync` 存。
+- **令牌作废**：30 天没用就作废，`POST /api/logout` 立即作废；删了密钥或改了 `ADMIN_KEY`，对应的令牌也作废。
+- **时间格式**：接口返回的时间都是服务器时区的 RFC 3339，如 `2026-11-28T09:30:00+08:00`，截前 16 位就是要显示的时间，客户端不用换算时区。
+- **服务端信息**：`GET /api/meta` 返回时区 `tz`、服务器当前时间 `now`、对外地址 `public_url` 和各渠道的表单 `channels`。客户端照着渲染渠道表单，用 `now` 末尾的时差算服务器时区的「今天」。
 - **其余接口**：见 `src/modules/mod.rs` 里的路由，请求体和返回值与网页面板一致。
 
 ## 开发

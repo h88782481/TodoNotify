@@ -3,9 +3,11 @@
 /* ---------- 基础 ---------- */
 
 const $ = (sel) => document.querySelector(sel);
+/** 浏览器本地存登录令牌用的键。 */
+const TOKEN = 'todo-notify-token';
 /** 当前登录的人：{ id, name, admin }。 */
 let me;
-/** 服务端信息：{ tz, public_url, channels }，登录后取。 */
+/** 服务端信息：{ tz, now, public_url, channels }，登录后取。 */
 let meta;
 
 /** 建元素：tag 可带 `.class`；props 里 on* 绑事件，元素本身有的属性直接赋值，其余设为 attribute。 */
@@ -24,15 +26,16 @@ function h(tag, props = {}, ...children) {
 }
 
 async function api(method, path, body) {
+  const headers = {};
+  const token = localStorage.getItem(TOKEN);
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   // 相对路径：挂在反代的子路径下也能用
-  const res = await fetch(`api${path}`, {
-    method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const res = await fetch(`api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (res.status === 401) {
+    localStorage.removeItem(TOKEN);
     showLogin();
-    throw new Error('请先登录');
+    throw new Error('登录已失效，请重新登录');
   }
   const text = await res.text();
   let data = null;
@@ -65,11 +68,14 @@ async function run(fn, done) {
   }
 }
 
-/** 按服务端时区格式化时间，登录后照 meta.tz 建。 */
-let clock;
-/** Unix 秒按服务端时区显示成 `YYYY-MM-DD HH:MM`。 */
-const fmt = (ts) => (ts == null ? '—' : clock.format(new Date(ts * 1000)));
-const today = () => fmt(Date.now() / 1000).slice(0, 10);
+/** 接口给的时间已按服务端时区（如 `2026-11-28T09:30:00+08:00`），截成 `YYYY-MM-DD HH:MM` 显示。 */
+const fmt = (t) => (t == null ? '—' : t.slice(0, 16).replace('T', ' '));
+/** 服务端时区的今天：本机时钟加上服务端的时差（meta.now 末尾的 `+08:00`）。 */
+function today() {
+  const [, sign, hh, mm] = meta.now.match(/([+-])(\d\d):(\d\d)$/);
+  const offset = (sign === '-' ? -1 : 1) * (hh * 60 + +mm);
+  return new Date(Date.now() + offset * 60000).toISOString().slice(0, 10);
+}
 const pad = (n) => String(n).padStart(2, '0');
 const daysIn = (year, month) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
@@ -560,13 +566,15 @@ function showLogin() {
   $('#login input').focus();
 }
 
-/** 取当前登录的人和服务端信息，进入面板；没登录就显示登录框。 */
+/** 取当前登录的人和服务端信息，进入面板；没登录、登录已失效或连不上就显示登录框。 */
 async function start() {
-  const res = await fetch('api/me');
-  if (!res.ok) return showLogin();
-  me = await res.json();
-  if (!(await run(async () => (meta = await api('GET', '/meta'))))) return;
-  clock = new Intl.DateTimeFormat('sv-SE', { timeZone: meta.tz, dateStyle: 'short', timeStyle: 'short' });
+  if (!localStorage.getItem(TOKEN)) return showLogin();
+  try {
+    [me, meta] = await Promise.all([api('GET', '/me'), api('GET', '/meta')]);
+  } catch (e) {
+    toast(e.message, true);
+    return showLogin();
+  }
   CHANNELS = Object.fromEntries(meta.channels.map((c) => [c.type, c]));
   $('#me').textContent = me.name;
   $('nav a[href="#users"]').hidden = !me.admin;
@@ -578,11 +586,16 @@ async function start() {
 $('#login form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.currentTarget;
-  if (await run(() => api('POST', '/login', { key: form.key.value }))) {
+  const login = async () => localStorage.setItem(TOKEN, (await api('POST', '/login', { key: form.key.value })).token);
+  if (await run(login)) {
     form.reset();
     start();
   }
 });
-$('#logout').addEventListener('click', () => run(() => api('POST', '/logout')).then(showLogin));
+$('#logout').addEventListener('click', async () => {
+  await run(() => api('POST', '/logout'));
+  localStorage.removeItem(TOKEN);
+  showLogin();
+});
 window.addEventListener('hashchange', render);
 start();

@@ -10,11 +10,14 @@ pub struct Model {
     pub id: String,
     pub task_id: String,
     /// 本该提醒的时刻。
+    #[serde(with = "crate::core::time")]
     pub due_at: i64,
     /// 已发送次数。
     pub sent: u32,
     /// 下次发送时间；为空表示这一轮已结束（发够、确认或被下一轮接替）。
+    #[serde(with = "crate::core::time::option")]
     pub next_send_at: Option<i64>,
+    #[serde(with = "crate::core::time::option")]
     pub confirmed_at: Option<i64>,
     /// 最近一次发送失败的渠道与原因。
     pub error: Option<String>,

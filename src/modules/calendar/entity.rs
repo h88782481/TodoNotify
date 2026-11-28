@@ -11,6 +11,7 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub year: i32,
     pub days: Holidays,
+    #[serde(with = "crate::core::time")]
     pub synced_at: i64,
 }
 

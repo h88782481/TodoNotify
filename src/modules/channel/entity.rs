@@ -16,6 +16,7 @@ pub struct Model {
     /// 发这个渠道走的代理，空着直连。
     pub proxy: String,
     pub config: ChannelConfig,
+    #[serde(with = "crate::core::time")]
     pub created_at: i64,
 }
 

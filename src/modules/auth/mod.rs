@@ -1,8 +1,8 @@
 //! 登录与鉴权：管理员用 `ADMIN_KEY`，其他人用管理员创建的密钥。
 //!
-//! 密钥只在登录时用一次，换来一个随机令牌，库里只存它的摘要。网页登录时令牌放进 HttpOnly Cookie，
-//! 页面脚本读不到；小程序等客户端拿到令牌后放在请求头 `Authorization: Bearer <令牌>` 里。
-//! 令牌猜不到，想爆破只能走登录接口，那里逐个处理、密钥不对等一秒。
+//! 密钥只在登录时用一次，换来一个随机令牌，库里只存它的摘要。网页和小程序都把令牌放在请求头
+//! `Authorization: Bearer <令牌>` 里，`/api` 下的接口都要。令牌猜不到，想爆破只能走登录接口，
+//! 那里逐个处理、密钥不对等一秒。
 
 pub mod entity;
 pub mod repository;
@@ -14,7 +14,7 @@ use axum::{
     extract::{Request, State},
     http::{HeaderMap, StatusCode, header},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use sea_orm::DbErr;
 use serde::{Deserialize, Serialize};
@@ -28,10 +28,9 @@ use crate::core::{
 };
 use crate::modules::user;
 
-const COOKIE: &str = "todo_notify";
 /// 管理员不在密钥表里，他的渠道和任务记在这个 id 下。
 const ADMIN_ID: &str = "admin";
-/// 令牌多久没用就作废（秒）：30 天。网页的 Cookie 也存这么久。
+/// 令牌多久没用就作废（秒）：30 天。
 const IDLE: i64 = 30 * 24 * 3600;
 /// 令牌的使用时间隔这么久（秒）才记一次，免得每个请求都写库。
 const TOUCH: i64 = 3600;
@@ -50,42 +49,40 @@ pub struct LoginReq {
 }
 
 #[derive(Serialize)]
-pub struct TokenResp {
+pub struct LoginResp {
     token: String,
 }
 
-/// 网页登录：令牌放进 HttpOnly Cookie。
-pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<LoginReq>) -> ApiResult<Response> {
-    let token = issue(&st, &req.key).await?;
-    Ok(cookie(&token, IDLE, https(&headers)))
+/// 用密钥换令牌。逐个处理，密钥不对等一秒再回，压住爆破速度。
+pub async fn login(State(st): State<AppState>, Json(req): Json<LoginReq>) -> ApiResult<Json<LoginResp>> {
+    let _turn = st.login.lock().await;
+    let key = req.key.trim();
+    let Some(user) = resolve(&st, key).await? else {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        return Err(AppError::BadRequest("密钥不对".into()));
+    };
+    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let now = now();
+    repository::delete_idle(&st.db, now - IDLE).await?;
+    repository::insert(&st.db, digest(&token), user.id, digest(key), now).await?;
+    Ok(Json(LoginResp { token }))
 }
 
-/// 小程序等客户端登录：回令牌，之后放在请求头里。
-pub async fn token(State(st): State<AppState>, Json(req): Json<LoginReq>) -> ApiResult<Json<TokenResp>> {
-    Ok(Json(TokenResp { token: issue(&st, &req.key).await? }))
-}
-
-/// 退出：作废请求头或 Cookie 里的令牌，并清掉 Cookie；令牌本来就无效也算成功。
-pub async fn logout(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
-    if let Some(token) = bearer(&headers).or_else(|| read_cookie(&headers)) {
+/// 退出：作废请求头里的令牌；令牌本来就无效也算成功。
+pub async fn logout(State(st): State<AppState>, headers: HeaderMap) -> ApiResult<StatusCode> {
+    if let Some(token) = bearer(&headers) {
         repository::delete(&st.db, &digest(token)).await?;
     }
-    Ok(cookie("", 0, https(&headers)))
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn me(Extension(me): Extension<User>) -> Json<User> {
     Json(me)
 }
 
-/// 按请求头或 Cookie 里的令牌认人。
+/// 按请求头里的令牌认人。
 pub async fn require_user(State(st): State<AppState>, mut req: Request, next: Next) -> ApiResult<Response> {
-    let token = match bearer(req.headers()) {
-        Some(token) => Some(token),
-        // 浏览器会自动带上 Cookie，所以别的网站发起的请求不认，防跨站请求伪造
-        None if !cross_site(req.headers()) => read_cookie(req.headers()),
-        None => None,
-    };
-    let id = digest(token.ok_or(AppError::Unauthorized)?);
+    let id = bearer(req.headers()).map(digest).ok_or(AppError::Unauthorized)?;
     let user = authenticate(&st, &id).await?.ok_or(AppError::Unauthorized)?;
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
@@ -97,21 +94,6 @@ pub async fn require_admin(Extension(me): Extension<User>, req: Request, next: N
         return Err(AppError::Forbidden);
     }
     Ok(next.run(req).await)
-}
-
-/// 用密钥换令牌。逐个处理，密钥不对等一秒再回，压住爆破速度。
-async fn issue(st: &AppState, key: &str) -> ApiResult<String> {
-    let _turn = st.login.lock().await;
-    let key = key.trim();
-    let Some(user) = resolve(st, key).await? else {
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        return Err(AppError::BadRequest("密钥不对".into()));
-    };
-    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let now = now();
-    repository::delete_idle(&st.db, now - IDLE).await?;
-    repository::insert(&st.db, digest(&token), user.id, digest(key), now).await?;
-    Ok(token)
 }
 
 /// 摘要为 `id` 的令牌是谁的。久没用、密钥换了或人已删除的令牌就此作废。
@@ -156,36 +138,10 @@ fn admin() -> User {
     User { id: ADMIN_ID.into(), name: "管理员".into(), admin: true }
 }
 
-/// `secure` 时只走 HTTPS 连接。
-fn cookie(value: &str, max_age: i64, secure: bool) -> Response {
-    let secure = if secure { "; Secure" } else { "" };
-    let cookie = format!("{COOKIE}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}");
-    (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie)]).into_response()
-}
-
-fn read_cookie(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .find_map(|kv| kv.trim().strip_prefix(COOKIE)?.strip_prefix('='))
-}
-
 /// 请求头 `Authorization: Bearer <令牌>` 里的令牌。
 fn bearer(headers: &HeaderMap) -> Option<&str> {
     let (scheme, token) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
-}
-
-/// 浏览器标明请求是别的网站发起的（`Sec-Fetch-Site`），同一主域下的其他子域也算。
-fn cross_site(headers: &HeaderMap) -> bool {
-    headers.get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none")
-}
-
-/// 外面是 HTTPS：程序本身不管 TLS，靠反代在 `X-Forwarded-Proto` 里说明。
-fn https(headers: &HeaderMap) -> bool {
-    headers.get("x-forwarded-proto").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("https"))
 }
 
 /// SHA-256 摘要，十六进制。

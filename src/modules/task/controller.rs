@@ -50,6 +50,6 @@ pub async fn delete(
 }
 
 /// 按填写中的规则预览往后几次提醒。
-pub async fn preview(State(st): State<AppState>, Json(schedule): Json<Schedule>) -> ApiResult<Json<Vec<i64>>> {
+pub async fn preview(State(st): State<AppState>, Json(schedule): Json<Schedule>) -> ApiResult<Json<Vec<String>>> {
     Ok(Json(service::preview(&st, schedule)?))
 }

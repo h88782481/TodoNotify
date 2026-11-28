@@ -10,7 +10,7 @@ use std::io::IsTerminal;
 
 use tracing_subscriber::EnvFilter;
 
-use crate::core::{config::Config, db, state::AppState};
+use crate::core::{config::Config, db, state::AppState, time};
 use crate::modules::{calendar, reminder::engine};
 
 #[tokio::main]
@@ -21,6 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
 
     let cfg = Config::from_env()?;
+    time::init(cfg.tz);
     let db = db::connect(&cfg.data_dir).await?;
     modules::migrate(&db).await?;
     let calendar = calendar::service::load(&db, cfg.tz).await?;
