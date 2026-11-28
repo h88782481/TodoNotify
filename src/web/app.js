@@ -172,6 +172,7 @@ async function tasksView() {
     run(() => api('PUT', `/tasks/${t.id}`, { config: t.config, enabled: !t.enabled }), t.enabled ? '已停用' : '已启用').then(render);
   const remove = (t) =>
     confirm(`删除任务「${t.config.name}」和它的提醒记录？`) && run(() => api('DELETE', `/tasks/${t.id}`), '已删除').then(render);
+  const test = (t) => run(() => api('POST', `/tasks/${t.id}/test`), '测试通知已发出');
   const rows = tasks.map((t) =>
     h('tr', { className: t.enabled ? '' : 'off' },
       h('td', {}, h('div', {}, t.config.name), h('div.muted', {}, t.config.content)),
@@ -180,6 +181,7 @@ async function tasksView() {
       h('td', {}, ackText(t.config.ack)),
       h('td', {}, t.enabled ? fmt(t.next_at) : '已停用'),
       h('td.actions', {},
+        h('button', { onclick: () => test(t) }, '测试'),
         h('button', { onclick: () => taskEditor(t, channels) }, '编辑'),
         h('button', { onclick: () => toggle(t) }, t.enabled ? '停用' : '启用'),
         h('button.danger', { onclick: () => remove(t) }, '删除'))));

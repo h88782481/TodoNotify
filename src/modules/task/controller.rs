@@ -49,6 +49,12 @@ pub async fn delete(
     if repository::delete(&st.db, &me.id, &id).await? { Ok(StatusCode::NO_CONTENT) } else { Err(AppError::NotFound("任务")) }
 }
 
+/// 立即按任务的设置发一条测试通知。
+pub async fn test(State(st): State<AppState>, Extension(me): Extension<User>, Path(id): Path<String>) -> ApiResult<StatusCode> {
+    service::test(&st, &me.id, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// 按填写中的规则预览往后几次提醒。
 pub async fn preview(State(st): State<AppState>, Json(schedule): Json<Schedule>) -> ApiResult<Json<Vec<String>>> {
     Ok(Json(service::preview(&st, schedule)?))

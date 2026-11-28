@@ -42,6 +42,7 @@ pub fn routes(st: AppState) -> Router {
         .route("/tasks", get(task::controller::list).post(task::controller::create))
         .route("/tasks/preview", post(task::controller::preview))
         .route("/tasks/{id}", put(task::controller::update).delete(task::controller::delete))
+        .route("/tasks/{id}/test", post(task::controller::test))
         .route("/reminders", get(reminder::controller::list))
         .route("/reminders/{id}/confirm", post(reminder::controller::confirm))
         .route("/calendar", get(calendar::controller::list))

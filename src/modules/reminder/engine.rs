@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use futures_util::{StreamExt, future::join_all, stream};
+use futures_util::{StreamExt, stream};
 use sea_orm::{DbErr, TransactionTrait};
 use tokio::{sync::oneshot, task::JoinHandle};
 
@@ -107,15 +107,7 @@ async fn send(st: &AppState, r: &Reminder, now: i64) -> Result<(), DbErr> {
     let sent = r.sent + 1;
     let msg = &message(st, &task.config, r, sent);
     let channels = channel::repository::find(&st.db, &task.user_id, &task.config.channels).await?;
-    let results = join_all(channels.iter().map(|c| async move {
-        let sent = match st.http_via(&c.proxy) {
-            Ok(http) => c.config.send(&http, msg).await,
-            Err(e) => Err(e),
-        };
-        sent.map_err(|e| format!("{}：{e}", c.name))
-    }))
-    .await;
-    let failures: Vec<String> = results.into_iter().filter_map(Result::err).collect();
+    let failures = channel::service::send_all(st, &channels, msg).await;
     let error = (!failures.is_empty()).then(|| failures.join("\n"));
     if let Some(e) = &error {
         tracing::warn!(task = %task.config.name, "通知发送失败：{e}");

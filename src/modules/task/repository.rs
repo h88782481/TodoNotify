@@ -31,6 +31,11 @@ pub async fn get(db: &impl ConnectionTrait, id: &str) -> Result<Option<Model>, D
     Entity::find_by_id(id).one(db).await
 }
 
+/// 某人名下按 id 取一个；不存在或不是他的回 `None`。
+pub async fn find(db: &impl ConnectionTrait, user_id: &str, id: &str) -> Result<Option<Model>, DbErr> {
+    of_user(user_id).filter(Column::Id.eq(id)).one(db).await
+}
+
 /// 新建，从现在起算提醒。
 pub async fn insert(db: &impl ConnectionTrait, user_id: &str, req: TaskReq) -> Result<Model, DbErr> {
     let ts = now();
@@ -48,7 +53,7 @@ pub async fn insert(db: &impl ConnectionTrait, user_id: &str, req: TaskReq) -> R
 
 /// 整份覆盖设置，从现在起重新算提醒；不存在或不是他的回 `None`。
 pub async fn update(db: &impl ConnectionTrait, user_id: &str, id: &str, req: TaskReq) -> Result<Option<Model>, DbErr> {
-    let Some(m) = of_user(user_id).filter(Column::Id.eq(id)).one(db).await? else {
+    let Some(m) = find(db, user_id, id).await? else {
         return Ok(None);
     };
     let mut am: ActiveModel = m.into();
