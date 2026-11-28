@@ -4,7 +4,8 @@ services:
     image: ghcr.io/h88782481/todonotify:latest
     container_name: todo-notify
     environment:
-      # 管理员密钥：字母、数字、_、-，至少 8 位。用它登录后可在「密钥」页给其他人建密钥。
+      # 管理员密钥：英文字母、数字和英文符号，不能有空格，至少 8 位；带符号时用引号括起来，$ 要写成 $$。
+      # 用它登录后可在「密钥」页给其他人建密钥。
       ADMIN_KEY: change-me-admin-key
       # 提醒规则按这个时区算。
       TZ: Asia/Shanghai

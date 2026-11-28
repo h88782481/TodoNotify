@@ -538,10 +538,10 @@ async function usersView() {
 
 function userEditor() {
   const name = h('input', { required: true, placeholder: '如：张三' });
-  const key = h('input', { placeholder: '留空自动生成', pattern: '[A-Za-z0-9_\\-]{8,}', autocomplete: 'off' });
+  const key = h('input', { placeholder: '留空自动生成', pattern: '[!-~]{8,}', autocomplete: 'off' });
   dialog('新建密钥', [
     field('名称', name),
-    field('密钥（可选）', key, hint('只能包含字母、数字、_、-，且至少 8 位')),
+    field('密钥（可选）', key, hint('英文字母、数字和英文符号，不能有空格，至少 8 位')),
   ], () => api('POST', '/users', { name: name.value, key: key.value }));
 }
 

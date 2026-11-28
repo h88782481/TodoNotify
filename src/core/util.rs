@@ -2,8 +2,8 @@
 
 use std::error::Error;
 
-/// 密钥要手输，只用这几种字符，免得混进空白、全角符号。
-pub const KEY_RULE: &str = "密钥只能包含字母、数字、_、-，且至少 8 位";
+/// 密钥要手输，只用英文键盘上打得出的可见字符，免得混进空白、全角符号。
+pub const KEY_RULE: &str = "密钥只能用英文字母、数字和英文符号，不能有空格，且至少 8 位";
 
 /// 当前 Unix 秒。
 pub fn now() -> i64 {
@@ -17,7 +17,7 @@ pub fn new_id() -> String {
 
 /// 密钥是否符合 [`KEY_RULE`]。
 pub fn valid_key(key: &str) -> bool {
-    key.len() >= 8 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    key.len() >= 8 && key.bytes().all(|b| b.is_ascii_graphic())
 }
 
 /// HTML 转义。
