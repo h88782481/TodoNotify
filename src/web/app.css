@@ -44,6 +44,7 @@ button {
   cursor: pointer;
 }
 button:hover { filter: brightness(1.2); }
+button:disabled { opacity: .5; }
 button.primary { color: #fff; background: var(--accent); }
 button.danger { color: var(--danger); background: transparent; border-color: var(--line); }
 button.ghost { color: var(--muted); background: transparent; }
@@ -60,6 +61,7 @@ input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 textarea { min-height: 64px; resize: vertical; }
 fieldset { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
 code { font-family: ui-monospace, Consolas, monospace; user-select: all; }
+pre { margin: 0 0 8px; overflow-x: auto; }
 
 table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: var(--radius); overflow: hidden; }
 th, td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
@@ -75,6 +77,7 @@ td.actions button + button { margin-left: 6px; }
 .card { margin-bottom: 16px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .card h3 { margin: 0 0 8px; }
 .card table { background: transparent; }
+form.card { display: grid; gap: 14px; max-width: 640px; }
 
 .login { min-height: 100vh; display: grid; place-items: center; }
 .login form { width: 320px; display: grid; gap: 12px; }
@@ -127,6 +130,8 @@ dialog form { display: grid; gap: 14px; }
 
 @media (max-width: 720px) {
   header { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  header nav { order: 1; flex: 100%; flex-wrap: wrap; }
+  #me { margin-left: auto; }
   main { padding: 12px; }
   table { display: block; overflow-x: auto; }
 }

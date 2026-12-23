@@ -88,6 +88,14 @@ const table = (heads, rows) =>
 const select = (options, value, onchange) =>
   h('select', { onchange: (e) => onchange(e.target.value) },
     Object.entries(options).map(([k, v]) => h('option', { value: k, selected: k === value }, v)));
+/** 选渠道的勾选框，勾了哪些写进 chosen（渠道 id 的 Set）。 */
+const channelChecks = (channels, chosen) =>
+  channels.length
+    ? h('div.checks', {}, channels.map((ch) =>
+        h('label.check', {},
+          h('input', { type: 'checkbox', checked: chosen.has(ch.id), onchange: (e) => (e.target.checked ? chosen.add(ch.id) : chosen.delete(ch.id)) }),
+          ch.name)))
+    : hint('还没有渠道，先到「渠道」页添加');
 
 /** 打开编辑弹窗；save 成功后关闭并刷新当前页。 */
 function dialog(title, fields, save, extra = []) {
@@ -314,12 +322,6 @@ function taskEditor(task, channels) {
   const name = h('input', { value: c?.name ?? '', required: true, placeholder: '如：交房租' });
   const content = h('textarea', { value: c?.content ?? '', placeholder: '通知正文，可留空' });
   const chosen = new Set(c?.channels);
-  const channelBox = channels.length
-    ? h('div.checks', {}, channels.map((ch) =>
-        h('label.check', {},
-          h('input', { type: 'checkbox', checked: chosen.has(ch.id), onchange: (e) => (e.target.checked ? chosen.add(ch.id) : chosen.delete(ch.id)) }),
-          ch.name)))
-    : hint('还没有渠道，先到「渠道」页添加');
   const interval = h('input', { type: 'number', min: 1, value: c?.ack?.interval ?? 10, required: true });
   const limit = h('input', { type: 'number', min: 0, value: c?.ack?.limit ?? 3, required: true });
   // 禁用的 fieldset 里的输入框不参与表单校验，收起时不会挡住保存
@@ -358,12 +360,44 @@ function taskEditor(task, channels) {
     datesBox,
     field('当天几点', timesBox),
     preview,
-    field('通知渠道', channelBox),
+    field('通知渠道', channelChecks(channels, chosen)),
     h('label.check', {}, ackOn, '需要确认：没确认就按间隔重发'),
     ackBox,
     h('label.check', {}, enabled, '启用'),
   ], save);
   update();
+}
+
+/* ---------- 即时通知 ---------- */
+
+async function notifyView() {
+  const channels = await api('GET', '/channels');
+  const chosen = new Set();
+  const title = h('input', { required: true });
+  const content = h('textarea', { required: true });
+  const button = h('button.primary', {}, '发送');
+  // 失败原因留在页面上，好照着重发
+  const failed = h('div.error');
+  const send = async (e) => {
+    e.preventDefault();
+    button.disabled = true;
+    try {
+      await api('POST', '/channels/send', { channels: [...chosen], title: title.value, content: content.value });
+      title.value = content.value = failed.textContent = '';
+      toast('通知已发出');
+    } catch (err) {
+      failed.textContent = err.message;
+    }
+    button.disabled = false;
+  };
+  return page(
+    [h('span.muted', {}, '马上发往选中的渠道，不记入提醒记录')],
+    h('form.card', { onsubmit: send },
+      field('通知渠道', channelChecks(channels, chosen)),
+      field('标题', title),
+      field('正文', content),
+      h('div.buttons', {}, button),
+      failed));
 }
 
 /* ---------- 渠道 ---------- */
@@ -412,8 +446,6 @@ function channelInput(f, values) {
   return field(f.optional ? `${f.label}（可选）` : f.label, input(), f.hint && hint(f.hint));
 }
 
-const testChannel = (config, proxy) => run(() => api('POST', '/channels/test', { proxy, config }), '测试通知已发出');
-
 async function channelsView() {
   const channels = await api('GET', '/channels');
   const remove = (ch) => confirm(`删除渠道「${ch.name}」？`) && run(() => api('DELETE', `/channels/${ch.id}`), '已删除').then(render);
@@ -422,7 +454,6 @@ async function channelsView() {
       h('td', {}, ch.name),
       h('td', {}, CHANNELS[ch.config.type].name),
       h('td.actions', {},
-        h('button', { onclick: () => testChannel(ch.config, ch.proxy) }, '测试'),
         h('button', { onclick: () => channelEditor(ch) }, '编辑'),
         h('button.danger', { onclick: () => remove(ch) }, '删除'))));
   return page(
@@ -457,6 +488,7 @@ function channelEditor(channel) {
     const body = { name: name.value, proxy: proxy.value, config: config() };
     return channel ? api('PUT', `/channels/${channel.id}`, body) : api('POST', '/channels', body);
   };
+  const test = () => run(() => api('POST', '/channels/test', { proxy: proxy.value, config: config() }), '测试通知已发出');
   dialog(channel ? '编辑渠道' : '新建渠道', [
     field('名称', name),
     field('类型', select(types, type, switchType)),
@@ -464,7 +496,7 @@ function channelEditor(channel) {
     h('h3', {}, '网络'),
     field('代理（可选）', proxy,
       hint('留空直连。国内发 Telegram 等国外服务时填；支持 http、https、socks5，socks5h 由代理解析域名')),
-  ], save, [h('button', { type: 'button', onclick: () => testChannel(config(), proxy.value) }, '发送测试')]);
+  ], save, [h('button', { type: 'button', onclick: test }, '发送测试')]);
   renderFields();
 }
 
@@ -520,6 +552,27 @@ async function calendarView() {
     years.length ? cards : empty('还没有节假日数据，暂按周一到周五为工作日'));
 }
 
+/* ---------- MCP ---------- */
+
+function mcpView() {
+  const url = new URL('mcp', location.href).href;
+  const config = h('code');
+  const fill = (token) => {
+    const server = { url, headers: { Authorization: `Bearer ${token}` } };
+    config.textContent = JSON.stringify({ mcpServers: { 'todo-notify': server } }, null, 2);
+  };
+  const create = () =>
+    confirm('生成新令牌？之前生成的会立即作废。') &&
+    run(async () => fill((await api('POST', '/mcp/token')).token), '已生成，令牌只显示这一次，请马上复制');
+  fill('<点「生成令牌」后填在这里>');
+  return page(
+    [h('button.primary', { onclick: create }, '生成令牌'), h('span.muted', {}, '接入后 AI 可以查看、增删改你的任务，查看和确认提醒')],
+    h('div.card', {},
+      h('h3', {}, '客户端配置'),
+      h('pre', {}, config),
+      hint('点一下就全部选中，复制到 AI 客户端的 MCP 配置里，如 ~/.cursor/mcp.json')));
+}
+
 /* ---------- 密钥（仅管理员） ---------- */
 
 async function usersView() {
@@ -549,7 +602,15 @@ function userEditor() {
 
 /* ---------- 路由与登录 ---------- */
 
-const views = { tasks: tasksView, channels: channelsView, reminders: remindersView, calendar: calendarView, users: usersView };
+const views = {
+  tasks: tasksView,
+  notify: notifyView,
+  channels: channelsView,
+  reminders: remindersView,
+  calendar: calendarView,
+  mcp: mcpView,
+  users: usersView,
+};
 
 async function render() {
   const key = location.hash.slice(1);

@@ -41,14 +41,15 @@ pub async fn save(st: &AppState, user_id: &str, id: Option<&str>, mut req: TaskR
     Ok(view(m, &st.calendar()))
 }
 
+/// 删除任务，连同它的提醒记录。
+pub async fn delete(st: &AppState, user_id: &str, id: &str) -> ApiResult<()> {
+    if repository::delete(&st.db, user_id, id).await? { Ok(()) } else { Err(AppError::NotFound("任务")) }
+}
+
 /// 立即按任务的设置发一条测试通知到它的全部渠道，标题标上「测试」；不记提醒，不影响调度。
 /// 需要确认的照常附上确认链接，但指向说明页，好看到按钮的样子。
 pub async fn test(st: &AppState, user_id: &str, id: &str) -> ApiResult<()> {
     let c = repository::find(&st.db, user_id, id).await?.ok_or(AppError::NotFound("任务"))?.config;
-    let channels = channel::repository::find(&st.db, user_id, &c.channels).await?;
-    if channels.is_empty() {
-        return Err(AppError::BadRequest("这个任务没有可用的渠道".into()));
-    }
     let msg = Message {
         id: None,
         title: format!("【测试】{}", c.name),
@@ -56,12 +57,7 @@ pub async fn test(st: &AppState, user_id: &str, id: &str) -> ApiResult<()> {
         fields: vec![("提醒时间", st.calendar().format(now()))],
         link: c.ack.and(st.cfg.public_url.as_deref()).map(|base| reminder::ack_link(base, reminder::TEST_ID)),
     };
-    let failures = channel::service::send_all(st, &channels, &msg).await;
-    match failures.len() {
-        0 => Ok(()),
-        n if n < channels.len() => Err(AppError::Upstream(format!("其余渠道已发出，以下失败：{}", failures.join("；")))),
-        _ => Err(AppError::Upstream(failures.join("；"))),
-    }
+    channel::service::send(st, user_id, &c.channels, &msg).await
 }
 
 /// 按填写中的规则算出往后几次提醒，编辑时预览用。
@@ -84,12 +80,7 @@ async fn validate(st: &AppState, user_id: &str, mut c: TaskConfig) -> ApiResult<
     }
     c.channels.sort_unstable();
     c.channels.dedup();
-    if c.channels.is_empty() {
-        return Err(AppError::BadRequest("至少选一个渠道".into()));
-    }
-    if channel::repository::find(&st.db, user_id, &c.channels).await?.len() != c.channels.len() {
-        return Err(AppError::BadRequest("选中的渠道有的已被删除".into()));
-    }
+    channel::service::chosen(st, user_id, &c.channels).await?;
     Ok(c)
 }
 

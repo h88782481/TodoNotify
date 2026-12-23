@@ -57,7 +57,7 @@ macro_rules! channels {
                 }
             }
 
-            fn form(&self) -> Form {
+            pub fn form(&self) -> Form {
                 match self {
                     $(Self::$name(_) => $module::$name::FORM,)*
                 }

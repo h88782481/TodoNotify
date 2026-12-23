@@ -43,6 +43,27 @@ impl TestReq {
     }
 }
 
+/// 即时通知的参数。
+#[derive(Deserialize)]
+pub struct SendReq {
+    /// 发往哪些渠道（渠道 id）。
+    pub channels: Vec<String>,
+    pub title: String,
+    pub content: String,
+}
+
+impl SendReq {
+    /// 去掉标题、正文两端空白；都要填，有的平台不收空正文。
+    pub fn validated(mut self) -> Result<Self, AppError> {
+        self.title = self.title.trim().to_string();
+        self.content = self.content.trim().to_string();
+        if self.title.is_empty() || self.content.is_empty() {
+            return Err(AppError::BadRequest("标题和正文不能为空".into()));
+        }
+        Ok(self)
+    }
+}
+
 /// 代理地址去掉两端空白；填了就得写明协议：不写时 reqwest 按 HTTP 代理处理，填的是 SOCKS 代理要到发送时才报错。
 fn proxy(s: &str) -> Result<String, AppError> {
     let s = s.trim();

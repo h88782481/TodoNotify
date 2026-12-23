@@ -8,13 +8,13 @@ use axum::{
 };
 
 use crate::core::{
-    error::{ApiResult, AppError},
+    error::ApiResult,
     state::AppState,
     util::{escape_html, now},
 };
 use crate::modules::{auth::User, task};
 
-use super::{TEST_ID, entity::Model, repository};
+use super::{TEST_ID, entity::Model, repository, service};
 
 /// 确认页模板，内容填在 `{{main}}` 处。
 const ACK_HTML: &str = include_str!("../../web/ack.html");
@@ -31,8 +31,7 @@ pub async fn confirm(
     Extension(me): Extension<User>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    repository::owned(&st.db, &me.id, &id).await?.ok_or(AppError::NotFound("提醒"))?;
-    repository::confirm(&st.db, &id, now()).await?;
+    service::confirm(&st, &me.id, &id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

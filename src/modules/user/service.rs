@@ -8,7 +8,7 @@ use crate::core::{
     state::AppState,
     util::{KEY_RULE, valid_key},
 };
-use crate::modules::{auth, channel, task};
+use crate::modules::{auth, channel, mcp, task};
 
 use super::{entity::Model, repository};
 
@@ -35,10 +35,11 @@ pub async fn create(st: &AppState, req: UserReq) -> ApiResult<Model> {
     Ok(repository::insert(&st.db, name.to_string(), key).await?)
 }
 
-/// 删除密钥，连同它的登录令牌、渠道、任务和提醒记录。
+/// 删除密钥，连同它的登录令牌、MCP 令牌、渠道、任务和提醒记录。
 pub async fn delete(st: &AppState, id: &str) -> ApiResult<()> {
     let txn = st.db.begin().await?;
     auth::repository::delete_by_user(&txn, id).await?;
+    mcp::repository::delete_by_user(&txn, id).await?;
     task::repository::delete_by_user(&txn, id).await?;
     channel::repository::delete_by_user(&txn, id).await?;
     if !repository::delete(&txn, id).await? {

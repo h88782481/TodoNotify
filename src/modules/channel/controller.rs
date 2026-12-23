@@ -14,10 +14,10 @@ use crate::core::{
 use crate::modules::{auth::User, reminder, task};
 
 use super::{
-    dto::{ChannelReq, TestReq},
+    dto::{ChannelReq, SendReq, TestReq},
     entity::Model,
     provider::Message,
-    repository,
+    repository, service,
 };
 
 pub async fn list(State(st): State<AppState>, Extension(me): Extension<User>) -> ApiResult<Json<Vec<Model>>> {
@@ -66,5 +66,17 @@ pub async fn test(State(st): State<AppState>, Json(req): Json<TestReq>) -> ApiRe
     };
     let http = st.http_via(&req.proxy).map_err(AppError::Upstream)?;
     req.config.send(&http, &msg).await.map_err(AppError::Upstream)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// 即时通知：把填的标题和正文马上发往选中的渠道，不记提醒。
+pub async fn send(
+    State(st): State<AppState>,
+    Extension(me): Extension<User>,
+    Json(req): Json<SendReq>,
+) -> ApiResult<StatusCode> {
+    let req = req.validated()?;
+    let msg = Message { id: None, title: req.title, content: req.content, fields: vec![], link: None };
+    service::send(&st, &me.id, &req.channels, &msg).await?;
     Ok(StatusCode::NO_CONTENT)
 }

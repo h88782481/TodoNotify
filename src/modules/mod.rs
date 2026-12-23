@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod calendar;
 pub mod channel;
+pub mod mcp;
 pub mod meta;
 pub mod reminder;
 pub mod task;
@@ -21,6 +22,7 @@ use crate::core::{db::create_table, state::AppState};
 pub async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
     create_table(db, user::entity::Entity).await?;
     create_table(db, auth::entity::Entity).await?;
+    create_table(db, mcp::entity::Entity).await?;
     create_table(db, channel::entity::Entity).await?;
     create_table(db, task::entity::Entity).await?;
     create_table(db, reminder::entity::Entity).await?;
@@ -38,6 +40,7 @@ pub fn routes(st: AppState) -> Router {
         .route("/meta", get(meta::get))
         .route("/channels", get(channel::controller::list).post(channel::controller::create))
         .route("/channels/test", post(channel::controller::test))
+        .route("/channels/send", post(channel::controller::send))
         .route("/channels/{id}", put(channel::controller::update).delete(channel::controller::delete))
         .route("/tasks", get(task::controller::list).post(task::controller::create))
         .route("/tasks/preview", post(task::controller::preview))
@@ -46,6 +49,7 @@ pub fn routes(st: AppState) -> Router {
         .route("/reminders", get(reminder::controller::list))
         .route("/reminders/{id}/confirm", post(reminder::controller::confirm))
         .route("/calendar", get(calendar::controller::list))
+        .route("/mcp/token", post(mcp::controller::create_token))
         .merge(admin)
         .route_layer(middleware::from_fn_with_state(st.clone(), auth::require_user))
         // 加在鉴权层之后，不受它管。
@@ -55,6 +59,7 @@ pub fn routes(st: AppState) -> Router {
     Router::new()
         .nest("/api", api)
         .route("/ack/{id}", get(reminder::controller::ack_page).post(reminder::controller::ack))
+        .route("/mcp", post(mcp::controller::serve))
         .merge(view::routes())
         .with_state(st)
 }

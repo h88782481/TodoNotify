@@ -4,6 +4,7 @@ pub mod controller;
 pub mod engine;
 pub mod entity;
 pub mod repository;
+pub mod service;
 
 /// 测试通知里确认链接用的 id，确认页认得它。
 pub const TEST_ID: &str = "test";

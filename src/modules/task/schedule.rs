@@ -3,6 +3,7 @@
 //! 纯计算，不碰 IO：给定时刻和日历，算出严格晚于它的下一次提醒。调度引擎、任务列表与预览共用。
 
 use chrono::{Datelike, Days, NaiveDate, NaiveTime};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::modules::calendar::Calendar;
@@ -12,7 +13,7 @@ const MAX_CYCLE: u32 = 3650;
 /// 往后最多找多少天：盖得住最长的周期，也盖得住 2 月 29 日这种最多隔 8 年才有一次的日子。
 const HORIZON: Days = Days::new(MAX_CYCLE as u64 + 10);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Schedule {
     pub dates: Dates,
     /// 当天的提醒时刻，如 `09:00`。
@@ -21,7 +22,7 @@ pub struct Schedule {
 }
 
 /// 哪些日子提醒。日、周几、周期内第几天都从 1 数。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Dates {
     /// 周期循环：从 `start` 起每 `length` 天为一个周期，提醒每个周期里的第 `days` 天。
@@ -31,7 +32,11 @@ pub enum Dates {
     /// 每月的这几号；当月没有这一天（如 2 月 31 日）就不提醒。
     Monthly { days: Vec<u32> },
     /// 每年的这几天 `(月, 日)`；2 月 29 日只在闰年提醒。
-    Yearly { days: Vec<(u32, u32)> },
+    Yearly {
+        // 说明里按定长数组写：元组的 Schema 没有 `items`，VS Code、OpenAI 会拒收。
+        #[schemars(with = "Vec<[u32; 2]>")]
+        days: Vec<(u32, u32)>,
+    },
     /// 每周的这几天，1 为周一、7 为周日。
     Weekly { days: Vec<u32> },
     /// 每天。
@@ -39,7 +44,7 @@ pub enum Dates {
 }
 
 /// 按日历再筛一道。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum DayFilter {
     All,

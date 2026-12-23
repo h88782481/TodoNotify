@@ -6,15 +6,11 @@ use axum::{
     http::StatusCode,
 };
 
-use crate::core::{
-    error::{ApiResult, AppError},
-    state::AppState,
-};
+use crate::core::{error::ApiResult, state::AppState};
 use crate::modules::auth::User;
 
 use super::{
     dto::{Task, TaskReq},
-    repository,
     schedule::Schedule,
     service,
 };
@@ -46,7 +42,8 @@ pub async fn delete(
     Extension(me): Extension<User>,
     Path(id): Path<String>,
 ) -> ApiResult<StatusCode> {
-    if repository::delete(&st.db, &me.id, &id).await? { Ok(StatusCode::NO_CONTENT) } else { Err(AppError::NotFound("任务")) }
+    service::delete(&st, &me.id, &id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// 立即按任务的设置发一条测试通知。

@@ -16,6 +16,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 # 时区数据编进二进制：容器里没有 tzdata 也能按 TZ 算本地时间。
 chrono-tz = "0.10"
 futures-util = "0.3"
+# MCP 协议交给官方 SDK，新旧两代客户端都能连；schemars 按参数类型生成工具的参数说明。
+rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
+schemars = { version = "1", features = ["chrono04"] }
 hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"

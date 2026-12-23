@@ -2,7 +2,7 @@
 //!
 //! 密钥只在登录时用一次，换来一个随机令牌，库里只存它的摘要。网页和小程序都把令牌放在请求头
 //! `Authorization: Bearer <令牌>` 里，`/api` 下的接口都要。令牌猜不到，想爆破只能走登录接口，
-//! 那里逐个处理、密钥不对等一秒。
+//! 那里逐个处理、密钥不对等一秒。AI 客户端用的令牌另发，见 [`crate::modules::mcp`]。
 
 pub mod entity;
 pub mod repository;
@@ -41,6 +41,9 @@ pub struct User {
     pub id: String,
     pub name: String,
     pub admin: bool,
+    /// 他现在的密钥的摘要，发令牌时一并记下。
+    #[serde(skip)]
+    pub key_hash: String,
 }
 
 #[derive(Deserialize)]
@@ -48,24 +51,25 @@ pub struct LoginReq {
     key: String,
 }
 
+/// 新发的令牌，原文只在这里给一次。
 #[derive(Serialize)]
-pub struct LoginResp {
-    token: String,
+pub struct TokenResp {
+    pub token: String,
 }
 
 /// 用密钥换令牌。逐个处理，密钥不对等一秒再回，压住爆破速度。
-pub async fn login(State(st): State<AppState>, Json(req): Json<LoginReq>) -> ApiResult<Json<LoginResp>> {
+pub async fn login(State(st): State<AppState>, Json(req): Json<LoginReq>) -> ApiResult<Json<TokenResp>> {
     let _turn = st.login.lock().await;
     let key = req.key.trim();
     let Some(user) = resolve(&st, key).await? else {
         tokio::time::sleep(Duration::from_secs(1)).await;
         return Err(AppError::BadRequest("密钥不对".into()));
     };
-    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let token = new_token();
     let now = now();
     repository::delete_idle(&st.db, now - IDLE).await?;
-    repository::insert(&st.db, digest(&token), user.id, digest(key), now).await?;
-    Ok(Json(LoginResp { token }))
+    repository::insert(&st.db, digest(&token), user.id, user.key_hash, now).await?;
+    Ok(Json(TokenResp { token }))
 }
 
 /// 退出：作废请求头里的令牌；令牌本来就无效也算成功。
@@ -102,8 +106,8 @@ async fn authenticate(st: &AppState, id: &str) -> Result<Option<User>, DbErr> {
         return Ok(None);
     };
     let now = now();
-    let owner = if now - s.used_at > IDLE { None } else { owner(st, &s.user_id).await? };
-    let Some(user) = owner.filter(|(_, key)| digest(key) == s.key_hash).map(|(user, _)| user) else {
+    let owner = if now - s.used_at > IDLE { None } else { owner(st, &s.user_id, &s.key_hash).await? };
+    let Some(user) = owner else {
         repository::delete(&st.db, id).await?;
         return Ok(None);
     };
@@ -119,33 +123,41 @@ async fn resolve(st: &AppState, key: &str) -> Result<Option<User>, DbErr> {
         return Ok(None);
     }
     if same(key, &st.cfg.admin_key) {
-        return Ok(Some(admin()));
+        return Ok(Some(admin(st)));
     }
-    let found = user::repository::find_by_key(&st.db, key).await?;
-    Ok(found.map(|u| User { id: u.id, name: u.name, admin: false }))
+    Ok(user::repository::find_by_key(&st.db, key).await?.map(member))
 }
 
-/// 某人和他现在的密钥。
-async fn owner(st: &AppState, user_id: &str) -> Result<Option<(User, String)>, DbErr> {
-    if user_id == ADMIN_ID {
-        return Ok(Some((admin(), st.cfg.admin_key.clone())));
-    }
-    let found = user::repository::get(&st.db, user_id).await?;
-    Ok(found.map(|u| (User { id: u.id, name: u.name, admin: false }, u.key)))
+/// 令牌的主人；人已删除，或密钥换了、摘要不再是 `key_hash` 的不认。
+pub async fn owner(st: &AppState, user_id: &str, key_hash: &str) -> Result<Option<User>, DbErr> {
+    let user = match user_id {
+        ADMIN_ID => Some(admin(st)),
+        _ => user::repository::get(&st.db, user_id).await?.map(member),
+    };
+    Ok(user.filter(|u| u.key_hash == key_hash))
 }
 
-fn admin() -> User {
-    User { id: ADMIN_ID.into(), name: "管理员".into(), admin: true }
+fn admin(st: &AppState) -> User {
+    User { id: ADMIN_ID.into(), name: "管理员".into(), admin: true, key_hash: digest(&st.cfg.admin_key) }
+}
+
+fn member(u: user::entity::Model) -> User {
+    User { id: u.id, name: u.name, admin: false, key_hash: digest(&u.key) }
+}
+
+/// 随机令牌。
+pub fn new_token() -> String {
+    format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
 /// 请求头 `Authorization: Bearer <令牌>` 里的令牌。
-fn bearer(headers: &HeaderMap) -> Option<&str> {
+pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     let (scheme, token) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
 }
 
 /// SHA-256 摘要，十六进制。
-fn digest(s: &str) -> String {
+pub fn digest(s: &str) -> String {
     format!("{:x}", Sha256::digest(s))
 }
 

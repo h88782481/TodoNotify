@@ -26,9 +26,10 @@ pub enum AppError {
 /// 接口统一返回类型。
 pub type ApiResult<T> = Result<T, AppError>;
 
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let (status, message) = match self {
+impl AppError {
+    /// 对应的状态码和说明；内部错误顺带记进日志。
+    pub fn parts(self) -> (StatusCode, String) {
+        match self {
             AppError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
             AppError::Unauthorized => (StatusCode::UNAUTHORIZED, "未登录或登录已失效".to_string()),
             AppError::Forbidden => (StatusCode::FORBIDDEN, "需要管理员密钥".to_string()),
@@ -38,7 +39,13 @@ impl IntoResponse for AppError {
                 tracing::error!(error = %m, "内部错误");
                 (StatusCode::INTERNAL_SERVER_ERROR, m)
             }
-        };
+        }
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, message) = self.parts();
         (status, Json(json!({ "message": message }))).into_response()
     }
 }

@@ -1,12 +1,13 @@
-//! 任务设置与接口参数。
+//! 任务设置与接口参数。派生 `JsonSchema` 的也是 MCP 工具的参数，文档注释会作为说明发给 AI。
 
+use schemars::JsonSchema;
 use sea_orm::FromJsonQueryResult;
 use serde::{Deserialize, Serialize};
 
 use super::schedule::Schedule;
 
 /// 任务设置，整份存成 JSON。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJsonQueryResult)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJsonQueryResult, JsonSchema)]
 pub struct TaskConfig {
     pub name: String,
     /// 通知正文，可为空。
@@ -20,14 +21,14 @@ pub struct TaskConfig {
 
 /// 到点后没确认就每 `interval` 分钟再发一次，最多发 `limit` 次；`limit` 为 0 表示不限，直到确认。
 /// 设了 `PUBLIC_URL` 时通知里附确认链接。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Ack {
     pub interval: u32,
     pub limit: u32,
 }
 
 /// 新建、修改任务的参数。
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub struct TaskReq {
     pub config: TaskConfig,
     pub enabled: bool,
